@@ -15,6 +15,14 @@ local function AddControl(control)
 	return control
 end
 
+-- What a control depends on. A control whose condition is false is shown grayed out.
+local function AddonOn() return ns.db.enabled end
+local function ShotsOn() return ns.db.enabled and ns.db.screenshots end
+
+local function IsActive(isActive)
+	return not isActive or isActive()
+end
+
 local function LocalizedText(fontString, key)
 	AddControl({ Refresh = function() fontString:SetText(L[key]) end })
 	return fontString
@@ -27,7 +35,7 @@ local function ShowTooltip(owner, title, text)
 	GameTooltip:Show()
 end
 
-local function CreateCheckbox(parent, anchor, labelKey, tooltipKey, key, onClick)
+local function CreateCheckbox(parent, anchor, labelKey, tooltipKey, key, isActive, onClick)
 	local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 	check:SetSize(26, 26)
 	check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
@@ -53,7 +61,7 @@ local function CreateCheckbox(parent, anchor, labelKey, tooltipKey, key, onClick
 		self:SetHitRectInsets(0, -text:GetStringWidth() - 8, 0, 0)
 		self:SetChecked(ns.db[key])
 		-- IsLocked: the setting is overridden by another one, so it can't be changed.
-		local locked = self.IsLocked and self:IsLocked()
+		local locked = not IsActive(isActive) or (self.IsLocked and self:IsLocked())
 		self:SetEnabled(not locked)
 		text:SetFontObject(locked and "GameFontDisable" or "GameFontHighlight")
 	end
@@ -67,8 +75,13 @@ local function AddNote(check, key)
 	return note
 end
 
-local function CreateHeader(parent, key)
-	return LocalizedText(parent:CreateFontString(nil, "ARTWORK", "GameFontNormal"), key)
+local function CreateHeader(parent, key, isActive)
+	local header = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	AddControl({ Refresh = function()
+		header:SetText(L[key])
+		header:SetFontObject(IsActive(isActive) and "GameFontNormal" or "GameFontDisable")
+	end })
+	return header
 end
 
 local function CreateSmallButton(parent, text, width)
@@ -79,8 +92,8 @@ local function CreateSmallButton(parent, text, width)
 end
 
 -- "[<] value [>]" control, used for the delay and the language.
-local function CreateStepper(parent, anchor, labelKey, valueWidth, getText, onPrev, onNext)
-	local label = LocalizedText(parent:CreateFontString(nil, "ARTWORK", "GameFontNormal"), labelKey)
+local function CreateStepper(parent, anchor, labelKey, valueWidth, getText, onPrev, onNext, isActive)
+	local label = CreateHeader(parent, labelKey, isActive)
 	label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -18)
 
 	local prev = CreateSmallButton(parent, "<")
@@ -95,7 +108,13 @@ local function CreateStepper(parent, anchor, labelKey, valueWidth, getText, onPr
 	nextButton:SetPoint("LEFT", value, "RIGHT", 6, 0)
 	nextButton:SetScript("OnClick", onNext)
 
-	AddControl({ Refresh = function() value:SetText(getText()) end })
+	AddControl({ Refresh = function()
+		local active = IsActive(isActive)
+		value:SetText(getText())
+		value:SetFontObject(active and "GameFontHighlight" or "GameFontDisable")
+		prev:SetEnabled(active)
+		nextButton:SetEnabled(active)
+	end })
 	return prev
 end
 
@@ -117,7 +136,10 @@ local function CreateEmoteDropdown(parent)
 				root:CreateRadio(ns.GetEmoteName(token), IsSelected, Select, token)
 			end
 		end)
-		dropdown.Refresh = function(self) self:GenerateMenu() end
+		dropdown.Refresh = function(self)
+			self:GenerateMenu()
+			self:SetEnabled(AddonOn())
+		end
 		return AddControl(dropdown), 0
 	end
 
@@ -133,7 +155,14 @@ local function CreateEmoteDropdown(parent)
 			UIDropDownMenu_AddButton(info)
 		end
 	end)
-	dropdown.Refresh = function(self) UIDropDownMenu_SetText(self, ns.GetEmoteName(ns.db.emote)) end
+	dropdown.Refresh = function(self)
+		UIDropDownMenu_SetText(self, ns.GetEmoteName(ns.db.emote))
+		if AddonOn() then
+			UIDropDownMenu_EnableDropDown(self)
+		else
+			UIDropDownMenu_DisableDropDown(self)
+		end
+	end
 	-- The old template has empty space on its left.
 	return AddControl(dropdown), -16
 end
@@ -189,42 +218,47 @@ local function BuildPanel()
 	subtitle:SetJustifyH("LEFT")
 
 	-- Left column: what happens on a kill.
-	local enable = CreateCheckbox(panel, subtitle, "OPT_ENABLE", "OPT_ENABLE_TIP", "enabled", function(value)
+	local enable = CreateCheckbox(panel, subtitle, "OPT_ENABLE", "OPT_ENABLE_TIP", "enabled", nil, function(value)
 		ns.SetEnabled(value)
 	end)
 	enable:ClearAllPoints()
 	enable:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -2, -14)
 
-	local kbOnly = CreateCheckbox(panel, enable, "OPT_KB_ONLY", "OPT_KB_ONLY_TIP", "killingBlowOnly")
+	local shots = CreateCheckbox(panel, enable, "OPT_SHOTS", "OPT_SHOTS_TIP", "screenshots", AddonOn, function(value)
+		ns.db.screenshots = value
+		ns.RefreshOptions()
+	end)
+
+	local kbOnly = CreateCheckbox(panel, shots, "OPT_KB_ONLY", "OPT_KB_ONLY_TIP", "killingBlowOnly", AddonOn)
 	function kbOnly:GetTooltip()
 		if ns.canDetectKillingBlow then return L.OPT_KB_ONLY_TIP end
 		return L.OPT_KB_ONLY_TIP .. "\n\n|cffff8080" .. L.KB_UNAVAILABLE .. "|r"
 	end
 
-	local hideUI = CreateCheckbox(panel, kbOnly, "OPT_HIDE_UI", "OPT_HIDE_UI_TIP", "hideUI")
+	local hideUI = CreateCheckbox(panel, kbOnly, "OPT_HIDE_UI", "OPT_HIDE_UI_TIP", "hideUI", ShotsOn)
 	AddNote(hideUI, "OPT_HIDE_UI_NOTE")
 
-	local sound = CreateCheckbox(panel, hideUI, "OPT_SOUND", "OPT_SOUND_TIP", "sound")
+	local sound = CreateCheckbox(panel, hideUI, "OPT_SOUND", "OPT_SOUND_TIP", "sound", ShotsOn)
 	sound:SetPoint("TOPLEFT", hideUI, "BOTTOMLEFT", 0, -8 - NOTE_HEIGHT)
 	function sound:IsLocked() return ns.db.emote ~= "" end
 	function sound:GetTooltip()
-		if not self:IsLocked() then return L.OPT_SOUND_TIP end
+		if not ShotsOn() or not self:IsLocked() then return L.OPT_SOUND_TIP end
 		return L.OPT_SOUND_TIP .. "\n\n|cffff8080" .. L.OPT_SOUND_LOCKED .. "|r"
 	end
 
-	local emoteLabel = CreateHeader(panel, "OPT_EMOTE")
+	local emoteLabel = CreateHeader(panel, "OPT_EMOTE", AddonOn)
 	emoteLabel:SetPoint("TOPLEFT", sound, "BOTTOMLEFT", 4, -14)
 	local emote, emoteX = CreateEmoteDropdown(panel)
 	emote:SetPoint("TOPLEFT", emoteLabel, "BOTTOMLEFT", emoteX, -6)
 
 	-- Right column: chat messages, delay and language.
-	local messages = CreateHeader(panel, "OPT_MESSAGES")
+	local messages = CreateHeader(panel, "OPT_MESSAGES", AddonOn)
 	messages:SetPoint("TOPLEFT", enable, "TOPLEFT", RIGHT_X - LEFT_X + 2, -6)
 
-	local msgOwn = CreateCheckbox(panel, messages, "OPT_MSG_OWN", "OPT_MSG_OWN_TIP", "msgOwnKills")
+	local msgOwn = CreateCheckbox(panel, messages, "OPT_MSG_OWN", "OPT_MSG_OWN_TIP", "msgOwnKills", AddonOn)
 	msgOwn:SetPoint("TOPLEFT", messages, "BOTTOMLEFT", -4, -6)
-	local msgGroup = CreateCheckbox(panel, msgOwn, "OPT_MSG_GROUP", "OPT_MSG_GROUP_TIP", "msgGroupKills")
-	local msgDeath = CreateCheckbox(panel, msgGroup, "OPT_MSG_DEATH", "OPT_MSG_DEATH_TIP", "msgDeaths")
+	local msgGroup = CreateCheckbox(panel, msgOwn, "OPT_MSG_GROUP", "OPT_MSG_GROUP_TIP", "msgGroupKills", AddonOn)
+	local msgDeath = CreateCheckbox(panel, msgGroup, "OPT_MSG_DEATH", "OPT_MSG_DEATH_TIP", "msgDeaths", AddonOn)
 
 	local delayAnchor = CreateFrame("Frame", nil, panel)
 	delayAnchor:SetSize(1, 1)
@@ -232,7 +266,8 @@ local function BuildPanel()
 	local delay = CreateStepper(panel, delayAnchor, "OPT_DELAY", 70,
 		function() return L.OPT_DELAY_VALUE:format(ns.db.delay) end,
 		function() ns.SetDelay(ns.db.delay - 0.25) end,
-		function() ns.SetDelay(ns.db.delay + 0.25) end)
+		function() ns.SetDelay(ns.db.delay + 0.25) end,
+		ShotsOn)
 
 	local language = CreateStepper(panel, delay, "OPT_LANGUAGE", 150,
 		function() return ns.GetLanguageName(ns.db.locale) end,
@@ -255,6 +290,11 @@ local function BuildPanel()
 	end)
 	AddControl({ Refresh = function() resetSettings:SetText(L.OPT_RESET_SETTINGS) end })
 
+	local news = CreateSmallButton(panel, "", 160)
+	news:SetPoint("LEFT", resetSettings, "RIGHT", 8, 0)
+	news:SetScript("OnClick", function() ns.ShowNews() end)
+	AddControl({ Refresh = function() news:SetText(L.OPT_NEWS_BUTTON) end })
+
 	local total = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	total:SetPoint("TOPLEFT", resetCounter, "BOTTOMLEFT", 2, -10)
 	AddControl({ Refresh = function() total:SetText(ns.GetTotalText()) end })
@@ -264,9 +304,15 @@ local function BuildPanel()
 	folder:SetPoint("RIGHT", panel, "RIGHT", -24, 0)
 	folder:SetJustifyH("LEFT")
 
-	local debugHeader = CreateHeader(panel, "OPT_DEBUG_HEADER")
-	debugHeader:SetPoint("TOPLEFT", folder, "BOTTOMLEFT", 0, -20)
-	local debug = CreateCheckbox(panel, debugHeader, "OPT_DEBUG", "OPT_DEBUG_TIP", "debug")
+	local showNews = CreateCheckbox(panel, folder, "OPT_SHOW_NEWS", "OPT_SHOW_NEWS_TIP", "showNews", nil, function(value)
+		ns.db.showNews = value
+		ns.RefreshOptions() -- keeps the checkbox in the open news window in sync
+	end)
+	showNews:SetPoint("TOPLEFT", folder, "BOTTOMLEFT", -4, -10)
+
+	local debugHeader = CreateHeader(panel, "OPT_DEBUG_HEADER", AddonOn)
+	debugHeader:SetPoint("TOPLEFT", showNews, "BOTTOMLEFT", 4, -16)
+	local debug = CreateCheckbox(panel, debugHeader, "OPT_DEBUG", "OPT_DEBUG_TIP", "debug", AddonOn)
 	debug:SetPoint("TOPLEFT", debugHeader, "BOTTOMLEFT", -4, -6)
 	AddNote(debug, "OPT_DEBUG_NOTE")
 
@@ -274,6 +320,7 @@ local function BuildPanel()
 end
 
 function ns.RefreshOptions()
+	if ns.RefreshNews then ns.RefreshNews() end
 	if not panel then return end
 	for _, control in ipairs(controls) do
 		control:Refresh()

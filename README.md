@@ -23,7 +23,9 @@
   - **My deaths**: "You were killed by Thrall — Fireball."
 - 🔢 **Screenshot counter** with the date and time it started counting.
 - ♻️ **Reset buttons** in the options: clear the screenshot counter or restore all settings to defaults (asks for confirmation first, saved screenshots are never deleted).
-- ⚙️ **Easy on/off**: a checkbox in the options, a slash command, or a click in the retail Addon Compartment (minimap addon menu).
+- 📷 **Screenshots can be turned off on their own** (option **Take screenshots** or `/hsnap shots`): keep only the emote and the chat messages.
+- ⚙️ **Easy on/off**: a checkbox in the options, a slash command, or a click in the retail Addon Compartment (minimap addon menu). While the addon is off, its settings are grayed out.
+- 🆕 **What's new window**: after an update with new features, a short list of the changes appears once. Tick **Don't show again** in the window (or turn it off in the settings) to never see it after updates, and opened any time with the **What's new** button or `/hsnap news`.
 - 🌐 **English, Ukrainian and Russian interface**. By default the language follows your game client (Russian on Russian clients, English everywhere else) and can be switched in the options. Kill detection doesn't depend on the client language.
 
 ## Supported game versions
@@ -51,6 +53,7 @@ Settings: **Esc → Options → AddOns → HonorSnap**, or type `/hsnap`.
 |---|---|
 | `/hsnap` | Open settings |
 | `/hsnap on` / `off` / `toggle` | Enable, disable or toggle the addon |
+| `/hsnap shots` | Toggle screenshots (emotes and chat messages keep working) |
 | `/hsnap kb` | Toggle "only my killing blows" |
 | `/hsnap delay 1.5` | Set the delay before the screenshot (0–3 sec) |
 | `/hsnap hideui` | Toggle hiding the interface on screenshots |
@@ -58,6 +61,7 @@ Settings: **Esc → Options → AddOns → HonorSnap**, or type `/hsnap`.
 | `/hsnap sound` | Toggle the shutter sound |
 | `/hsnap kills` / `group` / `deaths` | Toggle chat messages about your kills, group kills or your deaths |
 | `/hsnap lang auto` / `en` / `ru` / `uk` | Change the addon's language |
+| `/hsnap news` | Show what's new in this version |
 | `/hsnap test` | Take a test screenshot (not counted) |
 | `/hsnap status` | Print current settings |
 

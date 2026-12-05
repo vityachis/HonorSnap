@@ -17,3 +17,4 @@
 Locales.lua
 HonorSnap.lua
 Options.lua
+News.lua

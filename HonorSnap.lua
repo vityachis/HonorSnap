@@ -31,6 +31,7 @@ ns.EMOTES = {
 
 local defaults = {
 	enabled = true,
+	screenshots = true,
 	killingBlowOnly = true,
 	delay = 0.5,
 	hideUI = false,
@@ -40,6 +41,7 @@ local defaults = {
 	msgGroupKills = false,
 	msgDeaths = false,
 	debug = false,
+	showNews = true,
 	locale = "auto",
 	total = 0,
 }
@@ -58,6 +60,7 @@ local inDuel = false
 local duelEndedAt = -math.huge
 local usesCombatLog = false
 local debugReminded = false
+local newsChecked = false
 local lastHit = {}         -- last damage the player took, from the combat log
 
 ns.canDetectKillingBlow = false
@@ -269,6 +272,11 @@ end
 local function TakeShot(victim, counted)
 	-- The emote goes off right away, so the enemy sees it before releasing their spirit.
 	PlayEmote(victim.target)
+	if not db.screenshots then
+		Debug("no screenshot of %s: screenshots are off", victim.name)
+		return
+	end
+	Debug("screenshot of %s (%s)", victim.name, counted and "counted" or "debug, not counted")
 	C_Timer.After(db.delay, function()
 		if db.sound and db.emote == "" then
 			PlaySoundFile(SOUND_FILE, "Master")
@@ -297,7 +305,6 @@ local function Shoot(victim, counted)
 		return
 	end
 	lastShotAt = now
-	Debug("screenshot of %s (%s)", victim.name, counted and "counted" or "debug, not counted")
 	TakeShot(victim, counted)
 end
 
@@ -515,8 +522,11 @@ local events = {}
 
 function events.ADDON_LOADED(name)
 	if name ~= addonName then return end
+	local firstInstall = HonorSnapDB == nil
 	HonorSnapDB = HonorSnapDB or {}
 	db = HonorSnapDB
+	-- A new player has nothing to compare with, so there's no "what's new" for them.
+	if firstInstall then db.newsSeen = ns.NEWS_VERSION end
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
 	end
@@ -535,6 +545,10 @@ function events.PLAYER_ENTERING_WORLD()
 	honorAt, honorVictim, pendingKill = nil, nil, nil
 	inDuel = false
 	RestoreUI()
+	if not newsChecked then
+		newsChecked = true
+		ns.CheckNews()
+	end
 	if db.debug and not debugReminded then
 		debugReminded = true
 		Debug("debug mode is on: screenshots of any kill, nothing is counted. Turn it off with /hsnap debug.")
@@ -747,6 +761,7 @@ end
 
 local function PrintStatus()
 	Print(L.STATUS:format(OnOff(db.enabled)))
+	Print(L.SHOTS_STATUS:format(OnOff(db.screenshots)))
 	Print(KillingBlowStatus())
 	Print(L.HIDE_UI_STATUS:format(OnOff(db.hideUI)))
 	Print(L.EMOTE_STATUS:format(ns.GetEmoteName(db.emote)))
@@ -757,17 +772,20 @@ local function PrintStatus()
 	Print(L.DELAY_SET:format(db.delay))
 	Print(L.LANGUAGE_SET:format(ns.GetLanguageName(db.locale)))
 	Print(L.DEBUG_STATUS:format(OnOff(db.debug)))
+	Print(L.NEWS_STATUS:format(OnOff(db.showNews)))
 	Print(ns.GetTotalText())
 end
 
 -- Simple on/off settings: command -> saved variable and the status line it prints.
 local TOGGLES = {
+	shots = { key = "screenshots", status = "SHOTS_STATUS" },
 	hideui = { key = "hideUI", status = "HIDE_UI_STATUS" },
 	sound = { key = "sound", status = "SOUND_STATUS" },
 	kills = { key = "msgOwnKills", status = "MSG_OWN_STATUS" },
 	group = { key = "msgGroupKills", status = "MSG_GROUP_STATUS" },
 	deaths = { key = "msgDeaths", status = "MSG_DEATH_STATUS" },
 	debug = { key = "debug", status = "DEBUG_STATUS" },
+	shownews = { key = "showNews", status = "NEWS_STATUS" },
 }
 
 SLASH_HONORSNAP1 = "/honorsnap"
@@ -806,6 +824,8 @@ SlashCmdList.HONORSNAP = function(input)
 			return
 		end
 		Print(L.EMOTE_STATUS:format(ns.GetEmoteName(db.emote)))
+	elseif cmd == "news" then
+		ns.ShowNews()
 	elseif cmd == "test" then
 		Print(L.TEST_RUN)
 		ns.RunTest()

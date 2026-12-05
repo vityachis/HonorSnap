@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0
+
+- New option: take screenshots (on by default). Turn it off to keep only the emote after a kill and the chat messages; nothing is counted then. Also `/hsnap shots`.
+- While HonorSnap is disabled, its settings in the options panel are grayed out. Settings that only affect screenshots (hide the interface, shutter sound, delay) are grayed out while screenshots are off.
+- New "What's new" window: after an update with new features it appears once with a short list of the changes. It doesn't come back after `/reload` or logging in again. Tick "Don't show again" in the window (or turn it off in the settings, `/hsnap shownews`) to never see it after updates. It can be opened any time with the "What's new" button in the settings or `/hsnap news`. It doesn't appear on a fresh install.
+- "Enable HonorSnap" now reads as an on/off switch for the whole addon in its tooltip and in chat (`/hsnap on`, `/hsnap off`, `/hsnap status`).
+
 ## v1.1.0
 
 - New option: hide the interface on screenshots (off by default). The interface disappears for a split second; nameplates and names above heads stay visible.
